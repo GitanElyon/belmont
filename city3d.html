@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Belmont Circular City — 3D Model</title>
+<style>
+  html,body{margin:0;height:100%;background:#0e0e10;color:#e4e4e4;font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;overflow:hidden}
+  #app{position:fixed;inset:0}
+  canvas{display:block}
+  .panel{position:absolute;background:rgba(10,10,12,.92);border:1px solid #3a3a3c;border-radius:10px;padding:10px 12px;font-size:12px;line-height:1.6}
+  #key{bottom:12px;left:12px;max-width:300px}
+  #key h1{font-size:12px;margin:0 0 6px;color:#fff;letter-spacing:.05em;text-transform:uppercase}
+  #key .row{margin:2px 0;color:#d4d4d4}
+  .mdot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:middle}
+  #nav{bottom:12px;right:12px;color:#d4d4d4}
+</style>
+<script type="importmap">
+{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.js","three/addons/":"https://unpkg.com/three@0.160.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+<div id="app"></div>
+
+<div class="panel" id="key">
+  <h1>Belmont — Circular 200k</h1>
+  <div class="row"><span class="mdot" style="background:#ffffff"></span>White — spoke shuttle, center ↔ sectors (public)</div>
+  <div class="row"><span class="mdot" style="background:#22d3ee"></span>Cyan — R1 orbital shuttle (public)</div>
+  <div class="row"><span class="mdot" style="background:#fbbf24"></span>Yellow — R2 freight / logistics platoon</div>
+  <div class="row" style="color:#a8a8a8">All moving dots = live transit.</div>
+</div>
+<div class="panel" id="nav">drag orbit • wheel zoom • right-drag pan</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+// blender-gray UI, near-black background, city itself stays colorful
+const BG = 0x0e0e10;
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(BG);
+scene.fog = new THREE.Fog(BG, 280, 600);
+
+const container = document.getElementById('app');
+const camera = new THREE.PerspectiveCamera(45, innerWidth/innerHeight, 0.1, 2000);
+camera.position.set(0, 120, 122);
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+container.appendChild(renderer.domElement);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(0,0,0);
+controls.enableDamping = true;
+controls.maxPolarAngle = Math.PI*0.49;
+controls.minDistance = 35; controls.maxDistance = 340;
+controls.update();
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 1.0));
+const sun = new THREE.DirectionalLight(0xffffff, 1.7);
+sun.position.set(80,140,40); sun.castShadow = true;
+sun.shadow.mapSize.set(2048,2048);
+Object.assign(sun.shadow.camera,{left:-130,right:130,top:130,bottom:-130});
+scene.add(sun);
+
+let seed=33;
+function rnd(){ seed=(seed*16807)%2147483647; return (seed-1)/2147483646; }
+
+function disc(r,color,y=0,seg=96){
+  const m=new THREE.Mesh(new THREE.CircleGeometry(r,seg),
+    new THREE.MeshStandardMaterial({color,roughness:.95}));
+  m.rotation.x=-Math.PI/2; m.position.y=y; m.receiveShadow=true; scene.add(m); return m;
+}
+function ringRd(radius,width,color,y=0.2){
+  const m=new THREE.Mesh(new THREE.RingGeometry(radius-width/2,radius+width/2,128),
+    new THREE.MeshBasicMaterial({color,side:THREE.DoubleSide}));
+  m.rotation.x=-Math.PI/2; m.position.y=y; scene.add(m); return m;
+}
+function box(w,h,d,color,x,z,ry=0,emissive=0x000000){
+  const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),
+    new THREE.MeshStandardMaterial({color,roughness:.7,metalness:.15,emissive}));
+  m.position.set(x,h/2,z); m.rotation.y=ry; m.castShadow=true; m.receiveShadow=true;
+  scene.add(m); return m;
+}
+function cyl(rt,rb,h,color,x,z,seg=18,emissive=0x000000){
+  const m=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,seg),
+    new THREE.MeshStandardMaterial({color,roughness:.6,metalness:.25,emissive}));
+  m.position.set(x,h/2,z); m.castShadow=true; scene.add(m); return m;
+}
+// natural blob park — irregular shape
+function blobPark(x,z,r){
+  const s=new THREE.Shape();
+  const n=9;
+  for(let i=0;i<=n;i++){
+    const a=(i/n)*Math.PI*2, rr=r*(0.7+rnd()*0.6);
+    const px=Math.cos(a)*rr, py=Math.sin(a)*rr;
+    if(i===0) s.moveTo(px,py); else s.lineTo(px,py);
+  }
+  const m=new THREE.Mesh(new THREE.ShapeGeometry(s),
+    new THREE.MeshStandardMaterial({color:0x2d5a2d,roughness:.9}));
+  m.rotation.x=-Math.PI/2; m.position.set(x,0.28,z); m.receiveShadow=true; scene.add(m);
+  const trees=3+Math.floor(rnd()*3);
+  for(let i=0;i<trees;i++){
+    const tx=x+(rnd()-0.5)*r*1.2, tz=z+(rnd()-0.5)*r*1.2;
+    const t=new THREE.Mesh(new THREE.SphereGeometry(0.7+rnd()*0.4,10,10),
+      new THREE.MeshStandardMaterial({color:0x4ade80,roughness:.8}));
+    t.position.set(tx,1.4,tz); t.castShadow=true; scene.add(t);
+  }
+}
+
+const placed=[];
+function free(x,z,rad){
+  for(const p of placed){ if(Math.hypot(p.x-x,p.z-z) < p.r+rad+0.8) return false; }
+  return true;
+}
+function claim(x,z,rad){ placed.push({x,z,r:rad}); }
+
+// --- yellow sand + gray platform ---
+disc(106,0x9a8a5a,-0.1);
+disc(90,0x2a2f36,0.02);
+ringRd(97,9,0xa8925e,0.03);
+for(let i=0;i<60;i++){
+  const a=rnd()*Math.PI*2, r=92+rnd()*12;
+  const s=new THREE.Mesh(new THREE.SphereGeometry(0.4+rnd()*0.4,8,8),
+    new THREE.MeshStandardMaterial({color:0x7a6a45,roughness:1}));
+  s.position.set(Math.cos(a)*r,0.35,Math.sin(a)*r); scene.add(s);
+}
+
+// --- rings ---
+ringRd(22,2.6,0x3b4350,0.15);
+ringRd(34,3.2,0x4b5563,0.15);
+ringRd(34,0.4,0x22d3ee,0.25);
+ringRd(74,4.5,0x525b6b,0.15);
+ringRd(74,0.5,0xfbbf24,0.25);
+
+// --- 8 transit spokes: public in/out ---
+for(let i=0;i<8;i++){
+  const a=(i/8)*Math.PI*2, len=76;
+  const base=new THREE.Mesh(new THREE.BoxGeometry(len,0.2,2.4),
+    new THREE.MeshBasicMaterial({color:0x3a4150}));
+  base.position.set(Math.cos(a)*len/2,0.18,Math.sin(a)*len/2); base.rotation.y=-a; scene.add(base);
+  const line=new THREE.Mesh(new THREE.BoxGeometry(len,0.24,0.45),
+    new THREE.MeshBasicMaterial({color:0xf8fafc}));
+  line.position.set(Math.cos(a)*len/2,0.22,Math.sin(a)*len/2); line.rotation.y=-a; scene.add(line);
+}
+
+// I-11 west
+box(9,0.6,280,0x3a4150,-86,0);
+box(0.6,0.7,280,0xfbbf24,-86,0);
+{ const m=new THREE.Mesh(new THREE.BoxGeometry(24,0.4,5),
+  new THREE.MeshBasicMaterial({color:0x6b7280})); m.position.set(-76,0.2,0); scene.add(m); }
+
+// --- center residential, thinned ---
+disc(7,0x2d5a2d,0.3);
+for(let i=0;i<16;i++){
+  const a=rnd()*Math.PI*2, r=1.5+rnd()*4.5, x=Math.cos(a)*r, z=Math.sin(a)*r;
+  const t=new THREE.Mesh(new THREE.SphereGeometry(0.8,10,10),
+    new THREE.MeshStandardMaterial({color:0x4ade80})); t.position.set(x,1.8,z); scene.add(t);
+}
+for(let i=0;i<60;i++){
+  for(let t=0;t<25;t++){
+    const a=rnd()*Math.PI*2, r=9+rnd()*11, x=Math.cos(a)*r, z=Math.sin(a)*r;
+    const w=1.4+rnd()*2.4; if(!free(x,z,Math.max(w,2.2))) continue;
+    claim(x,z,Math.max(w,2.2));
+    box(w,1.6+rnd()*4,1.4+rnd()*2.4, rnd()>0.5?0xd8d3c5:0xcbd5e1,x,z,rnd()*Math.PI);
+    break;
+  }
+}
+for(let i=0;i<6;i++){ const a=(i/6)*Math.PI*2+0.2; box(3,7+rnd()*3,3,0xe5e7eb,Math.cos(a)*10.5,Math.sin(a)*10.5,a); }
+
+function scatter(count,rMin,rMax,a0,a1,fn,spacing=3.4){
+  let done=0, guard=0;
+  while(done<count && guard++<count*40){
+    const a=a0+rnd()*(a1-a0), r=rMin+rnd()*(rMax-rMin);
+    const x=Math.cos(a)*r, z=Math.sin(a)*r;
+    if(Math.hypot(x,z)<30) continue;
+    if(!free(x,z,spacing)) continue;
+    claim(x,z,spacing); fn(x,z); done++;
+  }
+}
+// NE TECH: spaced like industrial, a FEW special shapes — colorful
+let techN=0;
+scatter(17,38,64,-Math.PI/4,Math.PI/4,(x,z)=>{
+  techN++;
+  if(techN%5===0){
+    cyl(3.5+rnd()*1.5,4+rnd()*1.5,6+rnd()*5,0x7dd3fc,x,z,6,0x0c4a6e); // hex tower
+  } else if(techN%7===0){
+    cyl(4,4,5+rnd()*4,0x7dd3fc,x,z,3,0x0c4a6e); // triangular prism
+  } else {
+    box(5+rnd()*3,5+rnd()*7,5+rnd()*3,0x7dd3fc,x,z,rnd(),0x0c4a6e);
+  }
+},4.6);
+
+// SE ECONOMIC: open, big, strange non-standard shapes, colorful yellow
+function econBuilding(x,z){
+  const kind=rnd();
+  const Y=0xfbbf24, E=0x451a03;
+  if(kind<0.3){
+    box(8+rnd()*4,4+rnd()*4,8+rnd()*4,Y,x,z,rnd(),E); // big block
+  } else if(kind<0.5){
+    cyl(3.5+rnd()*1.5,4+rnd()*1.5,6+rnd()*4,Y,x,z,24,E); // round tower
+  } else if(kind<0.68){
+    cyl(4+rnd()*2,4+rnd()*2,5+rnd()*3,Y,x,z,3,E); // triangular prism
+  } else if(kind<0.85){
+    box(9,3.5,5,Y,x,z,rnd(),E); // bar
+    box(5,3.5,9,Y,x+2,z+2,rnd(),E); // L-foot → L-shape
+  } else {
+    cyl(4.5,4.5,3,Y,x,z,20,E); // podium
+    const d=new THREE.Mesh(new THREE.SphereGeometry(3.4,20,14,0,Math.PI*2,0,Math.PI/2),
+      new THREE.MeshStandardMaterial({color:Y,roughness:.6,emissive:E}));
+    d.position.set(x,3,z); d.castShadow=true; scene.add(d); // dome
+  }
+}
+scatter(12,40,62,Math.PI*0.5-0.55,Math.PI*0.5+0.55,econBuilding,5.5);
+
+// SW INDUSTRIAL: 40% less dense — gray factories, chimneys back on most
+scatter(17,38,64,Math.PI-0.55,Math.PI+0.55,(x,z)=>{
+  box(5+rnd()*5,4+rnd()*4,4+rnd()*4,0x9ca3af,x,z,rnd());
+  if(rnd()>0.25) cyl(0.8,1,7+rnd()*4,0x6b7280,x+3,z);
+  if(rnd()>0.7) cyl(0.6,0.8,5+rnd()*3,0x6b7280,x-3,z+2);
+});
+// NW INFRA — light w/ cyan tanks
+scatter(20,38,64,Math.PI*1.5-0.55,Math.PI*1.5+0.55,(x,z)=>{
+  box(3.5+rnd()*4,3+rnd()*6,3.5+rnd()*4,0xe0f2fe,x,z,rnd(),0x0c4a6e);
+});
+cyl(4,4,3.5,0x22d3ee,-44,-44); cyl(4,4,3.5,0x0ea5e9,-50,-40); cyl(4,4,3.5,0x67e8f9,-46,-50);
+
+// single flat DATA CENTER hall beside industrial (SW side) — dark teal
+box(16,4.5,12,0x164e63,-48,34,0.3,0x083344);
+
+// solar S — blue
+for(let r=77;r<86;r+=3){
+  for(let a=Math.PI*0.25;a<Math.PI*0.75;a+=0.07){
+    const p=box(2.2,0.4,1.4,0x1d4ed8,Math.cos(a)*r,Math.sin(a)*r,-a+Math.PI/2); p.position.y=0.6;
+  }
+}
+// defined natural parks — economic patches much larger
+blobPark(40,14,3.6); blobPark(-36,28,3.2); blobPark(28,-40,3.4); blobPark(-28,-36,3.0);
+blobPark(14,50,7.0); blobPark(-14,52,6.5); blobPark(27,43,6.0); blobPark(2,57,5.5);
+blobPark(-52,10,3.0); blobPark(52,-8,3.0);
+
+// --- labels centered over sectors, no direction suffixes ---
+function label(text,x,y,z,scale=26){
+  const c=document.createElement('canvas'); c.width=512; c.height=128;
+  const g=c.getContext('2d');
+  g.fillStyle='rgba(30,30,32,0.88)'; g.strokeStyle='#8a8a8a'; g.lineWidth=3;
+  g.beginPath(); g.roundRect(6,6,500,116,22); g.fill(); g.stroke();
+  g.fillStyle='#f2f2f2'; g.font='bold 42px system-ui'; g.textAlign='center'; g.textBaseline='middle';
+  g.fillText(text,256,66);
+  const s=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthTest:false}));
+  s.position.set(x,y,z); s.scale.set(scale,scale/4,1); scene.add(s);
+}
+label('RESIDENTIAL',0,20,0);
+label('TECHNOLOGICAL',54,24,0);
+label('ECONOMIC',0,24,50);
+label('INDUSTRIAL',-54,24,0);
+label('INFRASTRUCTURE',0,24,-52);
+label('DATA CENTER',-48,13,34,17);
+label('WATER',-47,13,-44,17);
+label('SOLAR',0,22,82,17);
+
+// movers = public transit visualization
+const movers=[];
+for(let i=0;i<8;i++){
+  const m=new THREE.Mesh(new THREE.SphereGeometry(0.6,10,10),new THREE.MeshBasicMaterial({color:0x22d3ee}));
+  scene.add(m); movers.push({m,t:'ring',a:(i/8)*6.28,r:34,sp:0.15});
+}
+for(let i=0;i<6;i++){
+  const m=new THREE.Mesh(new THREE.BoxGeometry(1.6,0.9,0.9),new THREE.MeshBasicMaterial({color:0xfbbf24}));
+  scene.add(m); movers.push({m,t:'ring',a:(i/6)*6.28,r:74,sp:-0.1});
+}
+for(let i=0;i<8;i++){
+  const m=new THREE.Mesh(new THREE.SphereGeometry(0.55,10,10),new THREE.MeshBasicMaterial({color:0xffffff}));
+  scene.add(m); movers.push({m,t:'spoke',a:(i/8)*Math.PI*2,r:24,dir:1,sp:10});
+}
+(function animate(){
+  requestAnimationFrame(animate);
+  const dt=0.016;
+  for(const s of movers){
+    if(s.t==='ring'){ s.a+=s.sp*dt; s.m.position.set(Math.cos(s.a)*s.r,1.1,Math.sin(s.a)*s.r); }
+    else { s.r+=s.dir*s.sp*dt; if(s.r>70)s.dir=-1; if(s.r<24)s.dir=1;
+      s.m.position.set(Math.cos(s.a)*s.r,1.1,Math.sin(s.a)*s.r); }
+  }
+  controls.update(); renderer.render(scene,camera);
+})();
+
+addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});
+</script>
+</body>
+</html>
